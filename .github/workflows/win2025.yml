@@ -22,25 +22,19 @@ jobs:
       run: |
         net user runneradmin "${{ secrets.RDP_PASSWORD }}"
 
-    - name: Start Tunnel and Keep Alive
+        - name: Start Tunnel and Keep Alive
       run: |
-        Start-Process -FilePath "$PWD\cloudflared.exe" -ArgumentList 'tunnel','--url','tcp://localhost:3389','--logfile',"$PWD\cf.log" -WindowStyle Hidden
-        $h = $null
-        for ($i = 0; $i -lt 30 -and -not $h; $i++) {
-          Start-Sleep -Seconds 3
-          if (Test-Path cf.log) {
-            $m = Select-String -Path cf.log -Pattern '[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
-            if ($m) { $h = $m.Matches[0].Value }
-          }
-        }
-        Start-Sleep -Seconds 15
-        Get-Content cf.log -Tail 15
+        $rel = Invoke-RestMethod https://api.github.com/repos/ekzhang/bore/releases/latest
+        $asset = $rel.assets | Where-Object { $_.name -like '*x86_64-pc-windows-msvc.zip' } | Select-Object -First 1
+        Invoke-WebRequest $asset.browser_download_url -OutFile bore.zip
+        Expand-Archive bore.zip -DestinationPath bore -Force
+        $exe = (Get-ChildItem bore -Recurse -Filter bore.exe | Select-Object -First 1).FullName
+        Start-Process -FilePath $exe -ArgumentList 'local','3389','--to','bore.pub' -RedirectStandardOutput "$PWD\bore.log" -WindowStyle Hidden
+        Start-Sleep -Seconds 10
+        Get-Content bore.log
+        $m = Select-String -Path bore.log -Pattern 'bore\.pub:\d+' | Select-Object -First 1
         Write-Host "=============================="
-        Write-Host "HOSTNAME: $h"
+        Write-Host "ADRES: $($m.Matches[0].Value)"
         Write-Host "USERNAME: runneradmin"
         Write-Host "=============================="
-        while ($true) {
-          if (-not (Get-Process cloudflared -ErrorAction SilentlyContinue)) { Write-Host "UYARI: tunel kapandi!" }
-          Write-Host "Calisiyor... $(Get-Date)"
-          Start-Sleep -Seconds 120
-        }
+        while ($true) { Write-Host "Calisiyor... $(Get-Date)"; Start-Sleep -Seconds 120 }

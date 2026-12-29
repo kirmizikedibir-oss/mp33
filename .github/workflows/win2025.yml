@@ -22,17 +22,25 @@ jobs:
       run: |
         net user runneradmin "${{ secrets.RDP_PASSWORD }}"
 
-    - name: Start Cloudflare Tunnel
+    - name: Start Tunnel and Keep Alive
       run: |
-        Start-Process -FilePath .\cloudflared.exe -ArgumentList 'tunnel','--url','tcp://localhost:3389','--logfile','cf.log' -WindowStyle Hidden
-        Start-Sleep -Seconds 20
-        $url = Select-String -Path cf.log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
+        Start-Process -FilePath "$PWD\cloudflared.exe" -ArgumentList 'tunnel','--url','tcp://localhost:3389','--logfile',"$PWD\cf.log" -WindowStyle Hidden
+        $h = $null
+        for ($i = 0; $i -lt 30 -and -not $h; $i++) {
+          Start-Sleep -Seconds 3
+          if (Test-Path cf.log) {
+            $m = Select-String -Path cf.log -Pattern '[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
+            if ($m) { $h = $m.Matches[0].Value }
+          }
+        }
+        Start-Sleep -Seconds 15
+        Get-Content cf.log -Tail 15
         Write-Host "=============================="
-        Write-Host "HOSTNAME: $($url.Matches.Value -replace 'https://','')"
+        Write-Host "HOSTNAME: $h"
         Write-Host "USERNAME: runneradmin"
-        Write-Host "PASSWORD: (RDP_PASSWORD secret'ina yazdigin sifre)"
         Write-Host "=============================="
-
-    - name: Keep Runner Alive
-      run: |
-        while ($true) { Write-Host "Calisiyor... $(Get-Date)"; Start-Sleep -Seconds 300 }
+        while ($true) {
+          if (-not (Get-Process cloudflared -ErrorAction SilentlyContinue)) { Write-Host "UYARI: tunel kapandi!" }
+          Write-Host "Calisiyor... $(Get-Date)"
+          Start-Sleep -Seconds 120
+        }
